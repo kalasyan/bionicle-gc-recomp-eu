@@ -4,7 +4,7 @@ Modified from https://github.com/thebabyhippo303/Bionicle-GC-Recomp at commit `3
 
 ## Game input (not in this repository)
 
-- BIONICLE, GameCube, Europe, `GVOP69`. SHA-256 of `main.dol`: not recorded yet
+- BIONICLE, GameCube, Europe, `GVOP69`. SHA-256 of `main.dol`: `200f0b26474fd44b85ad80948fcba20150a0a802eca4bc8f81185362581f195f`
 
 `build.py` checks the game ID and `main.dol` before it uses a disc.
 

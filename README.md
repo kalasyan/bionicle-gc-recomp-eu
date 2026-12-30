@@ -30,8 +30,8 @@ them, so please report its problems here and not to them.
 
 ## Status
 
-**In progress: it doesn't run the game yet.** Still to do: the checksum and the graphics function addresses of the
-European disc, the translation of its code, and testing.
+**In progress: it doesn't run the game yet.** Still to do: the graphics function addresses of the European
+disc, the translation of its code, and testing.
 
 ## Building
 
