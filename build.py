@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -554,7 +555,7 @@ def signing_key() -> tuple[Path, str]:
 
 
 def shader_seed() -> Path:
-    """The list of shaders in Nimbus's release for the USA disc; the European game uses nearly all the same ones. With it they
+    """The list of shaders in Nimbus's release for the USA disc, and the ones only the European game was seen to use. With it they
     are made while the game loads and not in the middle of play."""
     pin = VERSIONS["shader_seed"]
     seed = STACK / "shader-seed" / pin["file_sha256"][:12] / Path(pin["file"]).name
@@ -566,7 +567,25 @@ def shader_seed() -> Path:
             raise BuildError("the shader list doesn't match versions.json")
         seed.parent.mkdir(parents=True, exist_ok=True)
         seed.write_bytes(data)
-    return seed
+    extra = json.loads((ROOT / "patches/shaders-europe.json").read_text(encoding="utf-8"))
+    full = STACK / "shader-seed" / extra["rows_sha256"][:12] / seed.name
+    full.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(seed, full)
+    db = sqlite3.connect(full)
+    for x in extra["shaders"]:      # each is one of Nimbus's with a few bytes changed
+        version, size, config, frame = db.execute("SELECT config_version, config_size, config, first_frame_used FROM pipeline_cache "
+                                                  "WHERE type = ? AND hash = ?", (x["type"], x["like"])).fetchone()
+        config = bytearray(config)
+        for at, value in x["bytes"].items():
+            config[int(at)] = value
+        db.execute("INSERT INTO pipeline_cache (type, hash, config_version, config_size, config, first_frame_used) VALUES (?, ?, ?, ?, ?, ?)",
+                   (x["type"], x["hash"], version, size, bytes(config), frame))
+    db.commit()
+    rows = db.execute("SELECT type, hash, config_version, config_size, config FROM pipeline_cache ORDER BY type, hash").fetchall()
+    db.close()
+    if hashlib.sha256(b"".join(b"%d %d %d %d " % row[:4] + row[4] for row in rows)).hexdigest() != extra["rows_sha256"]:
+        raise BuildError("the shader list doesn't match patches/shaders-europe.json")
+    return full
 
 
 def package_android(modules: dict[str, Path], released: bool) -> Path:
