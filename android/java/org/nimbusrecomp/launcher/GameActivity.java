@@ -78,6 +78,9 @@ public class GameActivity extends SDLActivity {
         }
         String idle = getIntent().getStringExtra("idle");
         if (idle != null && !idle.trim().isEmpty()) { a.add("--idle"); a.add(idle.trim()); }
+        // The European disc has several languages and picks one from the console's settings: use the phone's.
+        String language = java.util.Locale.getDefault().getLanguage();
+        if (java.util.Arrays.asList("en", "de", "fr", "es", "it", "nl").contains(language)) { a.add("--language"); a.add(language); }
         a.add("--disc"); a.add(disc != null ? "/proc/self/fd/" + disc.getFd() : "(disc unavailable)");
         a.add("--eop"); a.add(new File(libDir, "libsagas_live_graphics.so").getPath());
         a.add("--eop-dir"); a.add(Paths.eopDir(this).getPath());

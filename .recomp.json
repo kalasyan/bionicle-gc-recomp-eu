@@ -4,10 +4,10 @@
   "system": "GameCube",
   "type": "recomp",
   "original": {
-    "region": "USA",
-    "serial": "GVOE69"
+    "region": "Europe",
+    "serial": "GVOP69"
   },
-  "project": "Bionicle-GC-Recomp",
+  "project": "bionicle-gc-recomp-eu",
   "status": "in-progress",
   "targets": [
     "Linux",

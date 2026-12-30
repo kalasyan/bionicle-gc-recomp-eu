@@ -1,0 +1,263 @@
+--- a/src/console_region.h
++++ b/src/console_region.h
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// What changes between an American and a European console: the picture timing, the video mode the boot ROM leaves in low
++// memory, and the language in the console's settings.
++#pragma once
++
++#include <cstdint>
++#include <cstring>
++#include <initializer_list>
++
++namespace kami {
++
++struct ViTiming {
++    uint64_t field_cycles;      // CPU cycles of one field
++    uint64_t half_line_cycles;  // CPU cycles of half a line
++    uint32_t half_lines;        // half-lines of one picture (two fields)
++    uint32_t lines;             // lines of one picture
++    double hz;                  // fields a second, for the frame rate display
++};
++
++inline constexpr uint64_t kGekkoHz = 486000000ull;
++inline constexpr ViTiming kViNtsc{kGekkoHz / 60, kGekkoHz * 1001ull / (60000ull * 525ull), 1050, 525, 60.0};
++inline constexpr ViTiming kViPal{kGekkoHz / 50, kGekkoHz / (50ull * 625ull), 1250, 625, 50.0};
++
++// DCR, the display configuration register (0xCC002002): bits 8-9 are the format. Only 1 is PAL at 50 Hz. The SDK's 60 Hz mode
++// for European consoles (EURGB60) writes the NTSC format here, and so gets NTSC timing.
++inline constexpr const ViTiming& vi_timing(uint16_t dcr) { return ((dcr >> 8) & 3u) == 1u ? kViPal : kViNtsc; }
++
++// The fourth letter of the disc ID says where it was sold.
++inline constexpr bool pal_disc(char region) {
++    for (const char c : {'P', 'D', 'F', 'S', 'I', 'H', 'U', 'X', 'Y', 'Z'})
++        if (region == c) return true;
++    return false;
++}
++
++// The console's language setting (SRAM). -1: not a language a European console has.
++inline int console_language(const char* code) {
++    static constexpr const char* codes[] = {"en", "de", "fr", "es", "it", "nl"};
++    for (int i = 0; i < 6; ++i)
++        if (code && std::strcmp(code, codes[i]) == 0) return i;
++    return -1;
++}
++
++// Sets the language in the 64 bytes of settings and renews their two checksums (the SDK falls back to defaults without them).
++inline void set_console_language(uint8_t* sram, int language) {
++    sram[0x12] = uint8_t(language);
++    uint32_t a = 0, b = 0;
++    for (int i = 0x0C; i < 0x14; i += 2) {
++        const uint32_t word = uint32_t(sram[i]) << 8 | sram[i + 1];
++        a += word;
++        b += word ^ 0xFFFFu;
++    }
++    sram[0] = uint8_t(a >> 8);
++    sram[1] = uint8_t(a);
++    sram[2] = uint8_t(b >> 8);
++    sram[3] = uint8_t(b);
++}
++
++} // namespace kami
+--- a/src/gc_disc.cpp
++++ b/src/gc_disc.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ // Copyright (c) 2026 The SMS GC TNRP contributors.
+ #include "gc_disc.h"
++#include "console_region.h"
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -233,7 +234,7 @@
+     wr32be(ram + 0x34, arena_hi);    // ArenaHi
+     wr32be(ram + 0x38, fst_addr);    // FST location
+     wr32be(ram + 0x3C, fst_max);     // FST maximum length
+-    wr32be(ram + 0xCC, 0);           // video mode: NTSC
++    wr32be(ram + 0xCC, is_disc_ && kami::pal_disc(char(image_[3])) ? 1 : 0); // video mode the boot ROM leaves: PAL or NTSC
+     wr32be(ram + 0xD0, aram_size);   // ARAM size
+     wr32be(ram + 0xEC, 0x80000000u + ram_size); // top of memory (as the apploader leaves it)
+     wr32be(ram + 0xF0, ram_size);    // simulated memory size
+--- a/src/gc_host.cpp
++++ b/src/gc_host.cpp
+@@ -81,6 +81,7 @@
+ #include "gc_disc.h"
+ #include "gc_lan.h"
+ #include "cadence.h"
++#include "console_region.h"
+ #include "console_clock.h"
+ #include "core_identity.h"
+ #include "si_report.h"
+@@ -113,15 +114,12 @@
+ 
+ // ---------------------------------------------------------------- timing
+ constexpr u64 kCpuHz = 486000000ull;          // Gekko clock
+-constexpr u64 kVIFieldCycles = kCpuHz / 60;   // one video field
+ constexpr u32 kLcBase = 0xE0000000u;           // Gekko locked L1 cache (LCEnable), 16 KiB scratchpad
+ constexpr u32 kLcSize = 0x4000u;
+ constexpr u32 kVmemBase = 0x7E000000u;         // Dolphin OS virtual-memory window (VMInit), 32 MiB
+ constexpr u32 kVmemSize = 0x02000000u;
+ constexpr u64 kMmioAccessCycles = 60;          // an uncached Flipper register access stalls the CPU this long
+ constexpr u64 kTbRatio = 12;                  // timebase/decrementer tick = bus/4 = CPU/12 (40.5 MHz)
+-constexpr u64 kViHalfLineCycles = kCpuHz * 1001ull / (60000ull * 525ull); // one VI half-line
+-constexpr u32 kViHalfLinesPerFrame = 1050;
+ // A token becomes visible this long after the slice that published it. The GPU reaches a token only after the
+ // draws queued ahead of it, so it is never visible at once: Sagas's Gfx__EndFrame issues the new frame's token
+ // and then waits for the PREVIOUS frame's token, which only works while the GPU is behind the CPU.
+@@ -181,6 +179,7 @@
+     std::string mc_a;      // explicit card A image (created if missing)
+     u64 frames = 0;        // stop after N video fields (0 = run until window closes)
+     u64 max_seconds = 0;   // wall-clock stop for unattended runs (0 = none)
++    int language = 0;      // the console's language setting (console_region.h)
+     bool uncapped = false; // do not pace to guest time
+     int trace_mmio = 0;    // log first N accesses per address
+     int trace_spr = 0;
+@@ -243,6 +242,10 @@
+         else if (a == "--card-a") o.mc_a = need("--card-a");
+         else if (a == "--frames") o.frames = std::strtoull(need("--frames").c_str(), nullptr, 10);
+         else if (a == "--seconds") o.max_seconds = std::strtoull(need("--seconds").c_str(), nullptr, 10);
++        else if (a == "--language") {
++            o.language = kami::console_language(need("--language").c_str());
++            if (o.language < 0) die("--language expects en, de, fr, es, it or nl");
++        }
+         else if (a == "--uncapped") o.uncapped = true;
+         else if (a == "--trace-mmio") o.trace_mmio = std::atoi(need("--trace-mmio").c_str());
+         else if (a == "--trace-spr") o.trace_spr = std::atoi(need("--trace-spr").c_str());
+@@ -282,6 +285,7 @@
+                 "  --card-a FILE     slot A memory-card image (default <save-dir>/<GAMEID>-A.raw)\n"
+                 "  --frames N        stop after N video fields\n"
+                 "  --seconds N       stop after N wall seconds\n"
++                "  --language CODE   the console's language setting: en, de, fr, es, it or nl (default en)\n"
+                 "  --uncapped        run as fast as possible (benchmarks)\n"
+                 "  --trace-mmio N    log the first N accesses per MMIO address\n"
+                 "  --trace-spr N     log the first N accesses per SPR number\n"
+@@ -2201,6 +2205,9 @@
+     return (v & 0x10000000u) ? ((v & 0xFFFFFFu) << 5) : (v & 0xFFFFFFu);
+ }
+ 
++// The timing of the video mode the game has set (console_region.h).
++const kami::ViTiming& vi_mode(const Machine& m) { return kami::vi_timing(m.mmio[0x2002 / 2]); }
++
+ u32 vi_reg32(const Machine& m, u32 off) {
+     return (u32(m.mmio[(0x2000 + off) / 2]) << 16) | m.mmio[(0x2000 + off) / 2 + 1];
+ }
+@@ -2225,7 +2232,7 @@
+         m.copies_at_present = m.eop.display_copies;
+         ++m.xfb_flips;
+         if (m.explicit_target_fps <= 0.0) {
+-            const double det = m.cadence.observe(m.fields, double(kCpuHz) / double(kVIFieldCycles));
++            const double det = m.cadence.observe(m.fields, vi_mode(m).hz);
+             if (det != m.auto_target_fps) {
+                 m.auto_target_fps = det;
+                 m.eop.set_target_fps(det);
+@@ -2656,9 +2663,13 @@
+     }
+     case 0x2000: // VI
+         if (off == 0x2C) { // beam position: VCT (hi) / HCT (lo) in 32-bit reads
+-            return u16(1 + (m.now % kVIFieldCycles) * 525 / kVIFieldCycles);
++            const kami::ViTiming& t = vi_mode(m);
++            return u16(1 + (m.now % t.field_cycles) * t.lines / t.field_cycles);
++        }
++        if (off == 0x2E) {
++            const u64 half = vi_mode(m).field_cycles / 2;
++            return u16(1 + (m.now % half) * 860 / half);
+         }
+-        if (off == 0x2E) return u16(1 + (m.now % (kVIFieldCycles / 2)) * 860 / (kVIFieldCycles / 2));
+         return m.mmio[addr / 2];
+     case 0x3000: // PI (32-bit cause/mask: high half at the base address)
+         if (off == 0x00) return u16(m.pi_cause >> 16);
+@@ -3848,9 +3859,10 @@
+         m.events.erase(m.events.begin() + best);
+         switch (e.kind) {
+         case EV_VI: {
+-            m.vi_half_line = (m.vi_half_line + 1) % kViHalfLinesPerFrame;
+-            m.schedule(EV_VI, e.at + kViHalfLineCycles);
+-            if (m.vi_half_line == 0 || m.vi_half_line == kViHalfLinesPerFrame / 2) {
++            const kami::ViTiming& t = vi_mode(m);
++            m.vi_half_line = m.vi_half_line + 1 >= t.half_lines ? 0 : m.vi_half_line + 1;
++            m.schedule(EV_VI, e.at + t.half_line_cycles);
++            if (m.vi_half_line == 0 || m.vi_half_line == t.half_lines / 2) {
+                 ++m.fields;
+                 if (m.lan_on) lan_field(m);
+                 else if (m.rec_active()) session_field(m);
+@@ -5837,6 +5849,7 @@
+     {
+         uint8_t defaults[64];
+         hashi_sram_defaults(defaults);
++        kami::set_console_language(defaults, opt.language);
+         // Layout in our sram[]: RTC(4) .. flash id at 0x10; SRAM config
+         // area follows at 0x24 in the IPL map. Copy the defaults tail
+         // (from offset 0x24 of the 64-byte block) is wrong in general;
+@@ -5893,6 +5906,7 @@
+             if (retrace.pc) o += "|retrace=" + std::to_string(retrace.pc);
+             for (const auto& s : opt.rel_images) o += "|" + s;
+             for (const auto& s : opt.rel_cores) o += "|" + s.substr(0, s.find(':', s.find(':', s.find(':') + 1) + 1));
++            if (opt.language) o += "|language=" + std::to_string(opt.language); // the game can read it, so both sides need the same
+             id.options = kami::lan_fingerprint(o.data(), o.size());
+         }
+         kami::LanConfig cfg;
+@@ -6085,7 +6099,7 @@
+         if (!m.frame_log) die(std::string("cannot write KAMI_FRAME_LOG ") + fl);
+         std::setvbuf(m.frame_log, nullptr, _IOFBF, 1 << 20);
+     }
+-    m.schedule(EV_VI, kViHalfLineCycles);
++    m.schedule(EV_VI, vi_mode(m).half_line_cycles);
+     Placement placement = plan_placement();
+     apply_placement(placement);
+     if (!opt.load_state.empty() && !load_state(m, opt.load_state))
+@@ -6106,7 +6120,7 @@
+ 
+     u64 next_host_poll_now = 0;
+     u64 slices_since_poll = 0;
+-    constexpr u64 kHostPollCycles = kVIFieldCycles / 16; // ~1.03 ms guest time (~16x per VI field)
++    constexpr u64 kHostPollCycles = kami::kViNtsc.field_cycles / 16; // ~1.03 ms guest time (~16x per VI field)
+     auto pace_wall = wall_start;
+     u64 pace_now = 0;
+     double anchor_speed = -1.0;
+@@ -6357,7 +6371,7 @@
+                 // native host does, and it only ever moves time forward
+                 // to an event the guest itself scheduled.
+                 const u64 nxt = m.next_event_at();
+-                if (nxt != UINT64_MAX && nxt > m.now && nxt - m.now < kVIFieldCycles * 2) {
++                if (nxt != UINT64_MAX && nxt > m.now && nxt - m.now < vi_mode(m).field_cycles * 2) {
+                     m.idle_skipped += nxt - m.now;
+                     m.now = nxt;
+                     m.cpu.timebase = m.tb_base + m.now / kTbRatio;
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -105,3 +105,7 @@
+ add_executable(test_vmem_pages vmem_pages.cpp)
+ target_include_directories(test_vmem_pages PRIVATE ${PROJECT_SOURCE_DIR}/src)
+ add_test(NAME vmem_pages COMMAND test_vmem_pages)
++
++add_executable(test_console_region console_region.cpp ../third_party/hashi/components/gc-dev/src/gc_dev.c)
++target_include_directories(test_console_region PRIVATE ../src ../third_party/hashi/components/gc-dev/include)
++add_test(NAME console_region COMMAND test_console_region)
+--- a/tests/console_region.cpp
++++ b/tests/console_region.cpp
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: GPL-3.0-only
++#include "console_region.h"
++#include "hashi/gc_dev.h"
++#include <cmath>
++#include <cstdio>
++#include <cstring>
++#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
++int main() {
++    using namespace kami;
++    CHECK(vi_timing(0x0001).lines == 525);          // NTSC and EURGB60
++    CHECK(vi_timing(0x0101).lines == 625);          // PAL
++    CHECK(vi_timing(0x0201).lines == 525);          // MPAL
++    CHECK(std::fabs(double(kGekkoHz) / double(kViPal.half_line_cycles * kViPal.half_lines / 2) - 50.0) < 0.01);
++    CHECK(std::fabs(double(kGekkoHz) / double(kViNtsc.half_line_cycles * kViNtsc.half_lines / 2) - 59.94) < 0.01);
++    CHECK(pal_disc('P') && pal_disc('S') && !pal_disc('E') && !pal_disc('J'));
++    CHECK(console_language("es") == 3 && console_language("en") == 0 && console_language("pt") == -1 && console_language(nullptr) == -1);
++    uint8_t want[64], got[64];
++    hashi_sram_defaults(want);
++    std::memcpy(got, want, 64);
++    set_console_language(got, 0);
++    CHECK(std::memcmp(want, got, 64) == 0);         // the same checksums as the defaults have
++    set_console_language(got, 3);
++    CHECK(got[0x12] == 3 && std::memcmp(want, got, 4) != 0);
++    return 0;
++}

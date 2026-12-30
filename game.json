@@ -1,14 +1,14 @@
 {
-  "title": "BIONICLE",
-  "slug": "bionicle-gvoe69",
+  "title": "BIONICLE (Europe)",
+  "slug": "bionicle-gvop69",
   "version": "0.1.0",
-  "android_package": "org.nimbusrecomp.bionicle",
+  "android_package": "dev.kalasyan.bionicle.eu",
   "games": [
     {
-      "id": "GVOE69",
-      "title": "BIONICLE",
+      "id": "GVOP69",
+      "title": "BIONICLE (Europe)",
       "console": "gc",
-      "main_dol_sha256": "98a1ac10e1f2be00b1ab489ee2afd936fc92aaa9982b7ee2d981e6b264a72a9c",
+      "main_dol_sha256": "",
       "target_fps": 0,
       "idle": "",
       "lift": {

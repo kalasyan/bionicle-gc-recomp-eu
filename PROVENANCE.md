@@ -1,26 +1,18 @@
 # Provenance
 
+Modified from https://github.com/thebabyhippo303/Bionicle-GC-Recomp at commit `3fec30cf4772ba0dddd810df5aac6b38cffff251`, by the Nimbus Recomp Project, GPL-3.0-only.
+
 ## Game input (not in this repository)
 
-- BIONICLE, GameCube `GVOE69`, SHA-256 of `main.dol`: `98a1ac10e1f2be00b1ab489ee2afd936fc92aaa9982b7ee2d981e6b264a72a9c`
+- BIONICLE, GameCube, Europe, `GVOP69`. SHA-256 of `main.dol`: not recorded yet
 
 `build.py` checks the game ID and `main.dol` before it uses a disc.
-
-## Finished programs, version 0.1.1
-
-| System | File | SHA-256 |
-| :--- | :--- | :--- |
-| Linux x86-64 | `bionicle-gvoe69-linux-x86_64.run` | `1b53f809b7a2d4ec99db557008ae7e8f7a6b3559bc394064cd71753055806bfb` |
-| Windows x64 | `bionicle-gvoe69-windows-x86_64.exe` | `4b9a49ab74b8663650985f26286d475f48980e68cd71df9e8ec540714a60e35b` |
-| Android arm64 | `bionicle-gvoe69-android-arm64.apk` | `47df8d007e949c3702b85c4a334c47136ce64e8909799b69e7f529f4c2601786` |
-
-These record how the programs were made. They don't say how far the game has been played.
 
 ## Parts fetched when building
 
 | Part | Source | Revision |
 | :--- | :--- | :--- |
-| Host | https://github.com/thebabyhippo303/Kami-No-Shinden | `5edcd97a8040bb4d02544514998df20b15785244` |
+| Host | https://github.com/thebabyhippo303/Kami-No-Shinden | `5edcd97a8040bb4d02544514998df20b15785244`, with `patches/host-pal.patch` |
 | Renderer | https://github.com/thebabyhippo303/eye-of-providence | `v0.1.21` |
 | Lifter | https://github.com/thebabyhippo303/Nimbus-Lifter | `3afce85e80091062fe991789825548c9d95c1408` |
 | SDL 3.4.10 | https://github.com/libsdl-org/SDL | `12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785` (archive SHA-256) |

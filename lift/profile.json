@@ -2,8 +2,7 @@
   "schema": 1,
   "target": "gc",
   "options": {
-    "gx_profile": "gx.json",
     "modules": "all"
   },
-  "id": "GVOE69"
+  "id": "GVOP69"
 }

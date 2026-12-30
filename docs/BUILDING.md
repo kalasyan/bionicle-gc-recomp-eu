@@ -22,15 +22,15 @@ For the Android app, also get JDK 17 or newer, the Android NDK r29, and the Andr
 ## Build
 
 ```sh
-python3 build.py package --disc GAME.iso
-python3 build.py package --disc GAME.iso --platform windows
-python3 build.py package --disc GAME.iso --platform android
+python3 build.py package --disc GAME.iso --as-released
+python3 build.py package --disc GAME.iso --platform windows --as-released
+python3 build.py package --disc GAME.iso --platform android --as-released
 ```
 
 The finished program goes to `dist/`. The first build translates the whole game, which takes several minutes.
 
-By default the newest host, renderer and lifter are used. Add `--as-released` to use the exact versions in
-`versions.json`.
+`--as-released` uses the exact versions in `versions.json`. Without it the newest ones are used, and `patches/host-pal.patch`
+may not fit a newer host.
 
 The Android app is signed with a key made on your computer, in `work/android-signing/`. An app signed with one key
 can't update an app signed with another. To use your own key, name it `port` inside the keystore and set

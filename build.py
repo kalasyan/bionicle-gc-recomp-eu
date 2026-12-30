@@ -152,8 +152,34 @@ def fetch_source(key: str, released: bool) -> tuple[Path, Path, str, str]:
     if fresh and commit == pin["commit"] and tree_sha256(folder) != pin["tree_sha256"]:
         shutil.rmtree(folder)
         raise BuildError(f"the downloaded {key} source doesn't match versions.json")
+    if key == "host":
+        folder, arc, commit, version = patch_host(folder, commit, version)
     say(f"{key}: {version}")
     return folder, arc, commit, version
+
+
+def patch_host(folder: Path, commit: str, version: str) -> tuple[Path, Path, str, str]:
+    """The host with this port's own changes (patches/host-*.patch: European video timing and console language)."""
+    patches = sorted((ROOT / "patches").glob("host-*.patch"))
+    if not patches:
+        return folder, STACK / f"host-{commit[:12]}.tar.gz", commit, version
+    digest = hashlib.sha256(b"".join(p.read_bytes() for p in patches)).hexdigest()[:8]
+    out = STACK / f"host-{commit[:12]}-eu-{digest}"
+    arc = STACK / f"{out.name}.tar.gz"
+    if not arc.is_file():
+        need("patch")
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(folder, out, ignore=shutil.ignore_patterns("build", "__pycache__"))
+        for p in patches:
+            r = subprocess.run(["patch", "-p1", "--forward", "--batch", "-i", str(p)], cwd=out, capture_output=True, text=True)
+            if r.returncode:
+                shutil.rmtree(out)
+                raise BuildError(f"{p.name} doesn't fit this version of the host; build with --as-released.\n{r.stdout}{r.stderr}")
+        part = arc.with_suffix(".part")
+        with tarfile.open(part, "w:gz") as t:
+            t.add(out, out.name)
+        part.replace(arc)
+    return out, arc, f"eu-{digest}-{commit}", f"{version} + EU {digest}"      # the caches go by the first 12 characters
 
 
 def fetch_renderer(platform: str, released: bool) -> tuple[Path, Path, str]:
