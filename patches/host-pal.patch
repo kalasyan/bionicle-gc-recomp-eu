@@ -1,6 +1,6 @@
 --- a/src/console_region.h
 +++ b/src/console_region.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,68 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +// What changes between an American and a European console: the picture timing, the video mode the boot ROM leaves in low
 +// memory, and the language in the console's settings.
@@ -27,6 +27,16 @@
 +// DCR, the display configuration register (0xCC002002): bits 8-9 are the format. Only 1 is PAL at 50 Hz. The SDK's 60 Hz mode
 +// for European consoles (EURGB60) writes the NTSC format here, and so gets NTSC timing.
 +inline constexpr const ViTiming& vi_timing(uint16_t dcr) { return ((dcr >> 8) & 3u) == 1u ? kViPal : kViNtsc; }
++
++// Where the picture in memory starts, from the addresses of the two fields. An interlaced picture has them one line apart, and
++// PAL modes show the bottom field first: then the top field's address (TFBL) is the picture's second line, and the picture,
++// which is also where the game's display copy went, starts at the bottom field's (BFBL). picture_cfg is HSW (0xCC002048):
++// its low byte is the step from one line of a field to the next, two lines of the picture, in units of 32 bytes.
++inline constexpr uint32_t vi_picture_start(uint16_t dcr, uint16_t picture_cfg, uint32_t top, uint32_t bottom) {
++    const bool interlaced = !(dcr & 4u);
++    const uint32_t line = (picture_cfg & 0xFFu) * 16u;
++    return interlaced && bottom && line && top == bottom + line ? bottom : top;
++}
 +
 +// The fourth letter of the disc ID says where it was sold.
 +inline constexpr bool pal_disc(char region) {
@@ -59,6 +69,60 @@
 +}
 +
 +} // namespace kami
+--- a/src/cpu_picture.h
++++ b/src/cpu_picture.h
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// A picture the CPU wrote to memory (a movie), in a video mode with more lines than the renderer reads. The renderer shows a
++// display copy at its full height, but reads 480 lines of a picture that is only in memory. European games have up to 574 and
++// center their movies in them, so from the first line on, the movie sits low and loses its last lines. The middle 480 are shown.
++#pragma once
++
++#include <cstdint>
++#include <cstring>
++
++namespace kami {
++
++struct CpuPicture {
++    static constexpr uint32_t kReadLines = 480;
++
++    // A display copy went to address: lines of line_bytes each. Copies stay on the GPU and leave memory as it was, so what
++    // is there now is not the picture; when it changes later, the CPU has written one over the copy.
++    void copied(const uint8_t* ram, uint32_t ram_size, uint32_t address, uint32_t line_bytes, uint32_t lines) {
++        Copy& c = copies_[0].address == address ? copies_[0] : copies_[1].address == address ? copies_[1] : copies_[next_ ^= 1];
++        c = {address, line_bytes, lines, sample(ram, ram_size, address, line_bytes, lines)};
++        last_ = c;
++    }
++    // The address to hand to the renderer for the picture at address.
++    uint32_t shown(const uint8_t* ram, uint32_t ram_size, uint32_t address) const {
++        if (last_.lines <= kReadLines) return address;
++        for (const Copy& c : copies_)
++            if (c.address == address && c.sample == sample(ram, ram_size, address, c.line_bytes, c.lines)) return address;
++        return address + (last_.lines - kReadLines) / 2 * last_.line_bytes;
++    }
++
++  private:
++    struct Copy {
++        uint32_t address = 0, line_bytes = 0, lines = 0;
++        uint64_t sample = 0;
++    };
++    static uint64_t sample(const uint8_t* ram, uint32_t ram_size, uint32_t address, uint32_t line_bytes, uint32_t lines) {
++        const uint64_t bytes = uint64_t(line_bytes) * lines;
++        if (!ram || bytes < 8 || address + bytes > ram_size) return 0;
++        uint64_t h = 0xcbf29ce484222325ull;
++        constexpr uint32_t kSamples = 509; // a prime: the samples don't fall in one column
++        for (uint32_t i = 0; i < kSamples; ++i) {
++            uint64_t v;
++            std::memcpy(&v, ram + address + (bytes - 8) * i / (kSamples - 1), 8);
++            h = (h ^ v) * 0x100000001b3ull;
++        }
++        return h;
++    }
++    Copy copies_[2], last_;
++    int next_ = 0;
++};
++
++} // namespace kami
 --- a/src/gc_disc.cpp
 +++ b/src/gc_disc.cpp
 @@ -1,6 +1,7 @@
@@ -80,15 +144,16 @@
      wr32be(ram + 0xF0, ram_size);    // simulated memory size
 --- a/src/gc_host.cpp
 +++ b/src/gc_host.cpp
-@@ -81,6 +81,7 @@
+@@ -81,6 +81,8 @@
  #include "gc_disc.h"
  #include "gc_lan.h"
  #include "cadence.h"
 +#include "console_region.h"
++#include "cpu_picture.h"
  #include "console_clock.h"
  #include "core_identity.h"
  #include "si_report.h"
-@@ -113,15 +114,12 @@
+@@ -113,15 +115,12 @@
  
  // ---------------------------------------------------------------- timing
  constexpr u64 kCpuHz = 486000000ull;          // Gekko clock
@@ -104,7 +169,7 @@
  // A token becomes visible this long after the slice that published it. The GPU reaches a token only after the
  // draws queued ahead of it, so it is never visible at once: Sagas's Gfx__EndFrame issues the new frame's token
  // and then waits for the PREVIOUS frame's token, which only works while the GPU is behind the CPU.
-@@ -181,6 +179,7 @@
+@@ -181,6 +180,7 @@
      std::string mc_a;      // explicit card A image (created if missing)
      u64 frames = 0;        // stop after N video fields (0 = run until window closes)
      u64 max_seconds = 0;   // wall-clock stop for unattended runs (0 = none)
@@ -112,7 +177,7 @@
      bool uncapped = false; // do not pace to guest time
      int trace_mmio = 0;    // log first N accesses per address
      int trace_spr = 0;
-@@ -243,6 +242,10 @@
+@@ -243,6 +243,10 @@
          else if (a == "--card-a") o.mc_a = need("--card-a");
          else if (a == "--frames") o.frames = std::strtoull(need("--frames").c_str(), nullptr, 10);
          else if (a == "--seconds") o.max_seconds = std::strtoull(need("--seconds").c_str(), nullptr, 10);
@@ -123,7 +188,7 @@
          else if (a == "--uncapped") o.uncapped = true;
          else if (a == "--trace-mmio") o.trace_mmio = std::atoi(need("--trace-mmio").c_str());
          else if (a == "--trace-spr") o.trace_spr = std::atoi(need("--trace-spr").c_str());
-@@ -282,6 +285,7 @@
+@@ -282,6 +286,7 @@
                  "  --card-a FILE     slot A memory-card image (default <save-dir>/<GAMEID>-A.raw)\n"
                  "  --frames N        stop after N video fields\n"
                  "  --seconds N       stop after N wall seconds\n"
@@ -131,7 +196,39 @@
                  "  --uncapped        run as fast as possible (benchmarks)\n"
                  "  --trace-mmio N    log the first N accesses per MMIO address\n"
                  "  --trace-spr N     log the first N accesses per SPR number\n"
-@@ -2201,6 +2205,9 @@
+@@ -743,6 +748,7 @@
+         return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+     }
+     uint64_t display_copies = 0;                 // EFB -> XFB copies: one per game picture
++    uint32_t copy_lines = 0, copy_line_bytes = 0, copy_to = 0; // the last display copy: its lines, their size, its address
+     uint32_t copy_src_wh = 0, copy_go = 0, copy_dest = 0; // KAMI_TRACE_FIN: the last copy's source size, trigger, destination
+     std::atomic<uint32_t> tok_done{0};
+     std::vector<Token> take_tokens() { // asked after every slice, nearly always with nothing there: no lock then
+@@ -854,7 +860,14 @@
+                 ++e->tap_bp_records;
+                 if (cmds[i].a == 0x4A) e->copy_src_wh = cmds[i].b;
+                 if (cmds[i].a == 0x4B) e->copy_dest = (cmds[i].b & 0xFFFFFFu) << 5;
+-                if (cmds[i].a == 0x52 && (cmds[i].b & (1u << 14))) { ++e->display_copies; e->copy_go = cmds[i].b; } // copy to XFB
++                if (cmds[i].a == 0x52 && (cmds[i].b & (1u << 14))) { // copy to XFB
++                    ++e->display_copies;
++                    e->copy_go = cmds[i].b;
++                    const uint32_t scale = e->shadow.bp[0x4E] & 0x1FFu; // 256 / the vertical scale
++                    e->copy_lines = (((e->copy_src_wh >> 10) & 0x3FFu) + 1) * 256u / (scale ? scale : 256u);
++                    e->copy_line_bytes = (e->shadow.bp[0x4D] & 0x3FFu) << 5;
++                    e->copy_to = e->copy_dest;
++                }
+                 else if (cmds[i].a == 0x45 && (cmds[i].b & 0xFFu) == 0x02u) ++e->fin_req; // draw done (the renderer's condition)
+                 else if (cmds[i].a == 0x47 || cmds[i].a == 0x48) {                  // PE token (0x48: with interrupt)
+                     ++e->tok_req;
+@@ -1019,6 +1032,7 @@
+     // VI.
+     bool vi_started = false;
+     u32 xfb_address = 0;
++    kami::CpuPicture cpu_picture;   // a movie in a video mode of more than 480 lines
+     kami::PictureHold picture_hold; // after a state load: the screen keeps its last whole picture
+     u32 vi_half_line = 0;
+ 
+@@ -2201,9 +2215,18 @@
      return (v & 0x10000000u) ? ((v & 0xFFFFFFu) << 5) : (v & 0xFFFFFFu);
  }
  
@@ -141,8 +238,20 @@
  u32 vi_reg32(const Machine& m, u32 off) {
      return (u32(m.mmio[(0x2000 + off) / 2]) << 16) | m.mmio[(0x2000 + off) / 2 + 1];
  }
-@@ -2225,7 +2232,7 @@
++// The picture the game shows now (console_region.h). TFBL's shift bit counts for both fields.
++u32 vi_picture(const Machine& m) {
++    const u32 raw = vi_reg32(m, 0x24) & 0xFFFFFFu;
++    const u32 bottom = (vi_reg32(m, 0x1C) & 0x10000000u) ? raw << 5 : raw;
++    return kami::vi_picture_start(m.mmio[0x2002 / 2], m.mmio[0x2048 / 2], vi_xfb_top(m), bottom);
++}
+ void vi_set_reg32(Machine& m, u32 off, u32 v) {
+     m.mmio[(0x2000 + off) / 2] = u16(v >> 16);
+     m.mmio[(0x2000 + off) / 2 + 1] = u16(v);
+@@ -2223,9 +2246,10 @@
+     // a game can spread one picture's draws over two fields.
+     if (m.eop.display_copies != m.copies_at_present) {
          m.copies_at_present = m.eop.display_copies;
++        m.cpu_picture.copied(m.ram, kRamSize, m.eop.copy_to, m.eop.copy_line_bytes, m.eop.copy_lines);
          ++m.xfb_flips;
          if (m.explicit_target_fps <= 0.0) {
 -            const double det = m.cadence.observe(m.fields, double(kCpuHz) / double(kVIFieldCycles));
@@ -150,7 +259,17 @@
              if (det != m.auto_target_fps) {
                  m.auto_target_fps = det;
                  m.eop.set_target_fps(det);
-@@ -2656,9 +2663,13 @@
+@@ -2255,7 +2279,8 @@
+                          m.cpu.pc, m.cpu.lr);
+     }
+     m.draws_at_present = m.lift_draws;
+-    m.xfb_address = vi_xfb_top(m);
++    m.xfb_address = vi_picture(m);
++    if (m.xfb_address) m.xfb_address = m.cpu_picture.shown(m.ram, kRamSize, m.xfb_address);
+     if (m.picture_hold.holds(m.eop.display_copies, m.fields)) m.eop.publish();
+     else if (m.xfb_address) m.eop.present(m.xfb_address);
+     m.eop.frame_count(m.fields);
+@@ -2656,9 +2681,13 @@
      }
      case 0x2000: // VI
          if (off == 0x2C) { // beam position: VCT (hi) / HCT (lo) in 32-bit reads
@@ -166,7 +285,7 @@
          return m.mmio[addr / 2];
      case 0x3000: // PI (32-bit cause/mask: high half at the base address)
          if (off == 0x00) return u16(m.pi_cause >> 16);
-@@ -3848,9 +3859,10 @@
+@@ -3848,9 +3877,10 @@
          m.events.erase(m.events.begin() + best);
          switch (e.kind) {
          case EV_VI: {
@@ -180,7 +299,7 @@
                  ++m.fields;
                  if (m.lan_on) lan_field(m);
                  else if (m.rec_active()) session_field(m);
-@@ -5837,6 +5849,7 @@
+@@ -5837,6 +5867,7 @@
      {
          uint8_t defaults[64];
          hashi_sram_defaults(defaults);
@@ -188,7 +307,7 @@
          // Layout in our sram[]: RTC(4) .. flash id at 0x10; SRAM config
          // area follows at 0x24 in the IPL map. Copy the defaults tail
          // (from offset 0x24 of the 64-byte block) is wrong in general;
-@@ -5893,6 +5906,7 @@
+@@ -5893,6 +5924,7 @@
              if (retrace.pc) o += "|retrace=" + std::to_string(retrace.pc);
              for (const auto& s : opt.rel_images) o += "|" + s;
              for (const auto& s : opt.rel_cores) o += "|" + s.substr(0, s.find(':', s.find(':', s.find(':') + 1) + 1));
@@ -196,7 +315,7 @@
              id.options = kami::lan_fingerprint(o.data(), o.size());
          }
          kami::LanConfig cfg;
-@@ -6085,7 +6099,7 @@
+@@ -6085,7 +6117,7 @@
          if (!m.frame_log) die(std::string("cannot write KAMI_FRAME_LOG ") + fl);
          std::setvbuf(m.frame_log, nullptr, _IOFBF, 1 << 20);
      }
@@ -205,7 +324,7 @@
      Placement placement = plan_placement();
      apply_placement(placement);
      if (!opt.load_state.empty() && !load_state(m, opt.load_state))
-@@ -6106,7 +6120,7 @@
+@@ -6106,7 +6138,7 @@
  
      u64 next_host_poll_now = 0;
      u64 slices_since_poll = 0;
@@ -214,7 +333,7 @@
      auto pace_wall = wall_start;
      u64 pace_now = 0;
      double anchor_speed = -1.0;
-@@ -6357,7 +6371,7 @@
+@@ -6357,7 +6389,7 @@
                  // native host does, and it only ever moves time forward
                  // to an event the guest itself scheduled.
                  const u64 nxt = m.next_event_at();
@@ -225,7 +344,7 @@
                      m.cpu.timebase = m.tb_base + m.now / kTbRatio;
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
-@@ -105,3 +105,7 @@
+@@ -105,3 +105,11 @@
  add_executable(test_vmem_pages vmem_pages.cpp)
  target_include_directories(test_vmem_pages PRIVATE ${PROJECT_SOURCE_DIR}/src)
  add_test(NAME vmem_pages COMMAND test_vmem_pages)
@@ -233,9 +352,13 @@
 +add_executable(test_console_region console_region.cpp ../third_party/hashi/components/gc-dev/src/gc_dev.c)
 +target_include_directories(test_console_region PRIVATE ../src ../third_party/hashi/components/gc-dev/include)
 +add_test(NAME console_region COMMAND test_console_region)
++
++add_executable(test_cpu_picture cpu_picture.cpp)
++target_include_directories(test_cpu_picture PRIVATE ${PROJECT_SOURCE_DIR}/src)
++add_test(NAME cpu_picture COMMAND test_cpu_picture)
 --- a/tests/console_region.cpp
 +++ b/tests/console_region.cpp
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,29 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +#include "console_region.h"
 +#include "hashi/gc_dev.h"
@@ -250,6 +373,10 @@
 +    CHECK(vi_timing(0x0201).lines == 525);          // MPAL
 +    CHECK(std::fabs(double(kGekkoHz) / double(kViPal.half_line_cycles * kViPal.half_lines / 2) - 50.0) < 0.01);
 +    CHECK(std::fabs(double(kGekkoHz) / double(kViNtsc.half_line_cycles * kViNtsc.half_lines / 2) - 59.94) < 0.01);
++    CHECK(vi_picture_start(0x0101, 0x2850, 0x4E2780, 0x4E2280) == 0x4E2280);  // PAL, bottom field first (BIONICLE)
++    CHECK(vi_picture_start(0x0001, 0x2850, 0x4E2280, 0x4E2780) == 0x4E2280);  // NTSC, top field first
++    CHECK(vi_picture_start(0x0005, 0x2828, 0x4E2780, 0x4E2280) == 0x4E2780);  // not interlaced: only the top address counts
++    CHECK(vi_picture_start(0x0101, 0x2850, 0x4E2780, 0x43D200) == 0x4E2780);  // two different pictures
 +    CHECK(pal_disc('P') && pal_disc('S') && !pal_disc('E') && !pal_disc('J'));
 +    CHECK(console_language("es") == 3 && console_language("en") == 0 && console_language("pt") == -1 && console_language(nullptr) == -1);
 +    uint8_t want[64], got[64];
@@ -259,5 +386,37 @@
 +    CHECK(std::memcmp(want, got, 64) == 0);         // the same checksums as the defaults have
 +    set_console_language(got, 3);
 +    CHECK(got[0x12] == 3 && std::memcmp(want, got, 4) != 0);
++    return 0;
++}
+--- a/tests/cpu_picture.cpp
++++ b/tests/cpu_picture.cpp
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-3.0-only
++#include "cpu_picture.h"
++#include <cstdio>
++#include <vector>
++#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
++int main() {
++    std::vector<uint8_t> ram(4u << 20);
++    const uint32_t size = uint32_t(ram.size()), a = 0x40000, b = 0x180000, line = 1280;
++    auto movie = [&](uint32_t at, uint8_t v) { std::memset(ram.data() + at, v, line * 528); };
++    kami::CpuPicture p;
++    CHECK(p.shown(ram.data(), size, a) == a);                    // nothing known yet
++    p.copied(ram.data(), size, a, line, 528);
++    p.copied(ram.data(), size, b, line, 528);
++    CHECK(p.shown(ram.data(), size, a) == a && p.shown(ram.data(), size, b) == b);
++    movie(a, 7);
++    CHECK(p.shown(ram.data(), size, a) == a + 24 * line);        // the middle 480 of 528 lines
++    CHECK(p.shown(ram.data(), size, b) == b);                    // the other buffer still holds a copy
++    movie(b, 9);
++    CHECK(p.shown(ram.data(), size, b) == b + 24 * line);
++    p.copied(ram.data(), size, a, line, 528);                    // the game draws again: the movie's bytes are still there
++    CHECK(p.shown(ram.data(), size, a) == a);
++    kami::CpuPicture n;
++    n.copied(ram.data(), size, a, line, 480);                    // 480 lines (American games): never moved
++    movie(a, 1);
++    CHECK(n.shown(ram.data(), size, a) == a);
++    n.copied(ram.data(), size, size - 64, line, 528);            // outside memory: not read
++    CHECK(n.shown(ram.data(), size, size - 64) == size - 64);
 +    return 0;
 +}

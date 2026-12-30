@@ -24,14 +24,14 @@ them, so please report its problems here and not to them.
 
 - Accepts the European disc, which has English, French, German, Spanish, Italian and Danish according to GameTDB.
 - `patches/host-pal.patch` adds to the host: 50 Hz PAL video timing (used only when the game asks for it), the PAL video
-  mode the console leaves in memory for a European disc, and the console's language setting (`--language es`).
+  mode the console leaves in memory for a European disc, the picture of interlaced PAL modes, movies centred in them, and the console's language setting (`--language es`).
 - The Android app passes the phone's language to the game.
 - Its own Android package name, so it installs beside the original.
 
 ## Status
 
-**In progress: not tested yet.** The European disc's code translates and compiles for Linux and Android, but the game
-hasn't been started with it.
+**In progress.** On Android (AYN Thor) it starts, shows its menus and subtitles in Spanish and plays at 50 fps. Only the first
+level was tried so far. Not checked yet: loading a saved game, the other levels, and sound by ear. Linux and Windows are untested.
 
 ## Building
 
