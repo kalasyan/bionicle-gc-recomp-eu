@@ -15,6 +15,7 @@ Modified from https://github.com/thebabyhippo303/Bionicle-GC-Recomp at commit `3
 | Host | https://github.com/thebabyhippo303/Kami-No-Shinden | `5edcd97a8040bb4d02544514998df20b15785244`, with `patches/host-pal.patch` |
 | Renderer | https://github.com/thebabyhippo303/eye-of-providence | `v0.1.21` |
 | Lifter | https://github.com/thebabyhippo303/Nimbus-Lifter | `3afce85e80091062fe991789825548c9d95c1408` |
+| Shader list (Android) | https://github.com/thebabyhippo303/Bionicle-GC-Recomp, taken from the `v0.1.1` Android release | `1be64c22a2717ab099360464bc7389ed6f5e894371d48617304cd255e1026cb2` (file SHA-256) |
 | SDL 3.4.10 | https://github.com/libsdl-org/SDL | `12b34280415ec8418c864408b93d008a20a6530687ee613d60bfbd20411f2785` (archive SHA-256) |
 
 ## Third-party files in this repository

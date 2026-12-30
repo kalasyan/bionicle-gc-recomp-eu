@@ -26,12 +26,13 @@ them, so please report its problems here and not to them.
 - `patches/host-pal.patch` adds to the host: 50 Hz PAL video timing (used only when the game asks for it), the PAL video
   mode the console leaves in memory for a European disc, the picture of interlaced PAL modes, movies centred in them, and the console's language setting (`--language es`).
 - The Android app passes the phone's language to the game.
+- The Android app prepares its shaders while it loads, with the list from Nimbus's own release, so play stutters less.
 - Its own Android package name, so it installs beside the original.
 
 ## Status
 
-**In progress.** On Android (AYN Thor) it starts, shows its menus and subtitles in Spanish and plays at 50 fps. Only the first
-level was tried so far. Not checked yet: loading a saved game, the other levels, and sound by ear. Linux and Windows are untested.
+**In progress.** On Android (AYN Thor) it starts, shows its menus and subtitles in Spanish and plays at 50 fps. Saving
+and loading work. Only the first level was tried so far, and nobody has checked the sound by ear. Linux and Windows are untested.
 
 ## Building
 

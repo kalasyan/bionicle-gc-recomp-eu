@@ -553,10 +553,27 @@ def signing_key() -> tuple[Path, str]:
     return ks, pw.read_text()
 
 
+def shader_seed() -> Path:
+    """The list of shaders in Nimbus's release for the USA disc; the European game uses nearly all the same ones. With it they
+    are made while the game loads and not in the middle of play."""
+    pin = VERSIONS["shader_seed"]
+    seed = STACK / "shader-seed" / pin["file_sha256"][:12] / Path(pin["file"]).name
+    if not seed.is_file() or sha256(seed) != pin["file_sha256"]:
+        apk = download(pin["url"], STACK / Path(pin["url"]).name, pin["sha256"])
+        with zipfile.ZipFile(apk) as z:
+            data = z.read(pin["file"])
+        if hashlib.sha256(data).hexdigest() != pin["file_sha256"]:
+            raise BuildError("the shader list doesn't match versions.json")
+        seed.parent.mkdir(parents=True, exist_ok=True)
+        seed.write_bytes(data)
+    return seed
+
+
 def package_android(modules: dict[str, Path], released: bool) -> Path:
     need("cmake", "ninja", "javac", "java")
     _, host_arc, host_commit, host_ver = fetch_source("host", released)
     _, rend_arc, rend_ver = fetch_renderer("android", released)
+    seed = shader_seed()
     key, password = signing_key()
     final = DIST / f"{PORT['slug']}-android-arm64.apk"
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
@@ -569,10 +586,16 @@ def package_android(modules: dict[str, Path], released: bool) -> Path:
             elif el.get("name") == "game_rels":
                 for item, g in zip(el, GAMES):
                     item.text = " ".join(extra_code(g))
+            elif el.get("name") == "game_shader_seeds":
+                for item in el:
+                    item.text = sha256(seed)
         strings.write(bundle / "res/values/strings.xml", encoding="utf-8", xml_declaration=True)
         (bundle / "assets").mkdir()
         places = {g["id"]: f"lib/arm64-v8a/lib{g['id']}.so" for g in GAMES}
         (bundle / "assets/game.json").write_text(game_json(places, modules, host_ver, rend_ver), encoding="utf-8")
+        for g in GAMES:
+            (bundle / "assets/shaders" / g["id"]).mkdir(parents=True)
+            shutil.copy2(seed, bundle / "assets/shaders" / g["id"] / seed.name)
         shutil.copy2(key, bundle / "signing.keystore")
         say("Building the part of the app that opens discs")
         with zipfile.ZipFile(rend_arc) as z:
