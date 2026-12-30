@@ -8,7 +8,7 @@ You need Linux (or WSL on Windows), about 5 GB of free space for each game, and 
 On Ubuntu or Debian:
 
 ```sh
-sudo apt install python3 git patch build-essential clang-20 lld-20 llvm-20 cmake ninja-build p7zip-full zstd \
+sudo apt install python3 python3-pil git patch build-essential clang-20 lld-20 llvm-20 cmake ninja-build p7zip-full zstd \
   libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev \
   libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev
 ```

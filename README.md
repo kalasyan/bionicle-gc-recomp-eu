@@ -30,8 +30,8 @@ them, so please report its problems here and not to them.
 
 ## Status
 
-**In progress: it doesn't run the game yet.** Still to do: the graphics function addresses of the European
-disc, the translation of its code, and testing.
+**In progress: not tested yet.** The European disc's code translates and compiles for Linux and Android, but the game
+hasn't been started with it.
 
 ## Building
 
