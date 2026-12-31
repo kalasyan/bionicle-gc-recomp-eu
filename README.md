@@ -32,6 +32,9 @@ them, so please report its problems here and not to them.
   Without this an AYN Thor left out parts of the picture, such as the ring of the pause menu and pieces of Tahu's armour.
 - The Android app reads the disc you choose through the access Android gives it for that one file. Until 0.1.1 it opened the
   file again by its path, and Android can refuse that ("The file can't be opened.") to an app without access to all files.
+- The first controller you use is player 1 and the next one player 2 (`patches/host-z-player-order.patch`). Some handhelds always list a virtual
+  controller that nobody holds, and it took player 1's place from the console's own buttons. If you change to another controller
+  while you play, it is player 2 until you restart the game.
 - Its own Android package name, so it installs beside the original.
 
 The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github.com/kalasyan/bionicle-heroes-gc-recomp-es).
