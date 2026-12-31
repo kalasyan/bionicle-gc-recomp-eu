@@ -1,0 +1,28 @@
+{
+  "$schema": "https://recompa.app/schema/recompa.json",
+  "format": 1,
+  "name": "BIONICLE (Europe)",
+  "game": "BIONICLE: The Game",
+  "original_platform": "gamecube",
+  "type": "recomp",
+  "upstream": "https://github.com/thebabyhippo303/Bionicle-GC-Recomp",
+  "license": "GPL-3.0-only",
+  "description": "Native recompilation of the GameCube game for its European version, which includes Spanish and other languages. Needs your own European disc (GVOP69).",
+  "genres": [
+    "action",
+    "platform"
+  ],
+  "dual_screen": false,
+  "asset_pattern": "(?i)\\.apk$",
+  "assets": [
+    {
+      "id": "disc",
+      "label": "BIONICLE European disc (GameCube, GVOP69)",
+      "accepted": [],
+      "delivery": {
+        "mode": "in_app_picker"
+      },
+      "instructions_md": "You need a dump of your own **European** disc (code `GVOP69`), as `.iso`, `.gcm`, `.nkit.iso`, `.rvz`, `.wia`, `.ciso`, `.gcz`, `.zip`, `.7z` or `.rar`. Open the app, tap **Choose Disc…** and pick it: the app checks that it's the right version. The USA disc doesn't work here."
+    }
+  ]
+}

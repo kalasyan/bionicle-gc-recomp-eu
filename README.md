@@ -6,6 +6,8 @@
 
 Support for the **European disc (`GVOP69`)** in the native port of *BIONICLE* by the Nimbus Recomp Project
 
+[![Available on Recompa](https://recompa.app/badge-en.svg)](https://recompa.app/port/bionicle-gc-recomp/)
+
 </div>
 
 ## Based on Nimbus's port
