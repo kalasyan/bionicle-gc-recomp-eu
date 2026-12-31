@@ -38,7 +38,7 @@ The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github
 
 You need Android 11 or newer on a 64-bit ARM device with Vulkan 1.1, and your own European disc.
 
-1. Build the app (see [Building](#building)); there is no ready-made one to download here. Install it.
+1. Download the APK from the [latest release](https://github.com/kalasyan/bionicle-gc-recomp-eu/releases/latest) and install it. You can also [build it](#building).
 2. Open it, tap **Choose Disc…** and pick your disc: ISO, GCM, NKit, RVZ, WIA, CISO or GCZ, or a ZIP, 7z or RAR with one inside.
 3. The game follows the phone's language if the disc has it.
 
@@ -60,7 +60,8 @@ See [`docs/BUILDING.md`](docs/BUILDING.md). Use `--as-released`: the patch is ma
 
 ## No game data
 
-There is no game code or art in this repository. You need your own copy of the European disc.
+There is no game code or art in this repository. The app in the releases has the game's program translated to native code, but not
+the disc or its art, sound or movies: it doesn't work without a disc. You need your own copy of the European disc.
 
 ## License
 
