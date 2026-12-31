@@ -30,6 +30,8 @@ them, so please report its problems here and not to them.
   the ones only the European game uses (`patches/shaders-europe.json`), so play doesn't stutter.
 - On Qualcomm GPUs the Android app sends the draw settings again after each pipeline change (`launcher/android/vk_state.cpp`).
   Without this an AYN Thor left out parts of the picture, such as the ring of the pause menu and pieces of Tahu's armour.
+- The Android app reads the disc you choose through the access Android gives it for that one file. Until 0.1.1 it opened the
+  file again by its path, and Android can refuse that ("The file can't be opened.") to an app without access to all files.
 - Its own Android package name, so it installs beside the original.
 
 The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github.com/kalasyan/bionicle-heroes-gc-recomp-es).
