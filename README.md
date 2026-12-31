@@ -28,6 +28,8 @@ them, so please report its problems here and not to them.
 - The Android app passes the phone's language to the game.
 - The Android app prepares its shaders while it loads, with the list from Nimbus's own release and
   the ones only the European game uses (`patches/shaders-europe.json`), so play doesn't stutter.
+- On Qualcomm GPUs the Android app sends the draw settings again after each pipeline change (`launcher/android/vk_state.cpp`).
+  Without this an AYN Thor left out parts of the picture, such as the ring of the pause menu and pieces of Tahu's armour.
 - Its own Android package name, so it installs beside the original.
 
 ## Status
