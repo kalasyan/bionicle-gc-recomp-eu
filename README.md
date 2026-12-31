@@ -42,7 +42,7 @@ The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github
 | :--- | :--- |
 | Language | Menus and subtitles checked in Spanish; the disc's other languages are untested |
 | Speed | 50 fps, the European game's own speed |
-| Movies, saving and loading | Work |
+| Sound, movies, saving and loading | Work |
 | Whole game | Not played to the end yet; the detailed checks cover the first level |
 | Linux and Windows | Untested |
 
