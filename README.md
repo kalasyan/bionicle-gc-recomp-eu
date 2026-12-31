@@ -32,10 +32,19 @@ them, so please report its problems here and not to them.
   Without this an AYN Thor left out parts of the picture, such as the ring of the pause menu and pieces of Tahu's armour.
 - Its own Android package name, so it installs beside the original.
 
+The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github.com/kalasyan/bionicle-heroes-gc-recomp-es).
+
 ## Status
 
-**In progress.** On Android (AYN Thor) it starts, shows its menus and subtitles in Spanish and plays at 50 fps. Saving
-and loading work. Only the first level was tried so far, and nobody has checked the sound by ear, though there is some. Linux and Windows are untested.
+**Playable on Android** (version 0.1.1, played on an AYN Thor).
+
+| | |
+| :--- | :--- |
+| Language | Menus and subtitles checked in Spanish; the disc's other languages are untested |
+| Speed | 50 fps, the European game's own speed |
+| Movies, saving and loading | Work |
+| Whole game | Not played to the end yet; the detailed checks cover the first level |
+| Linux and Windows | Untested |
 
 ## Building
 
