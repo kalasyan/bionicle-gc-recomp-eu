@@ -49,12 +49,12 @@ You need Android 11 or newer on a 64-bit ARM device with Vulkan 1.1, and your ow
 
 ## Status
 
-**Playable on Android** (version 0.1.1, played on an AYN Thor).
+**Playable on Android** (version 0.1.2, tried on an AYN Thor and an AYANEO KONKR Pocket FIT).
 
 | | |
 | :--- | :--- |
 | Language | Menus and subtitles checked in Spanish; the disc's other languages are untested |
-| Speed | 50 fps, the European game's own speed |
+| Speed | 50 fps, the European game's own speed, on the Thor. On the Pocket FIT it drops to 40-45 at times, and to about 30-36 in a menu scene and at the start of the first level |
 | Sound, movies, saving and loading | Work |
 | Whole game | Not played to the end yet; the detailed checks cover the first level |
 | Linux and Windows | Untested |
