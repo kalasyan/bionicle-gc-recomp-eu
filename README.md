@@ -37,6 +37,9 @@ them, so please report its problems here and not to them.
 - The first controller you use is player 1 and the next one player 2 (`patches/host-z-player-order.patch`). Some handhelds always list a virtual
   controller that nobody holds, and it took player 1's place from the console's own buttons. If you change to another controller
   while you play, it is player 2 until you restart the game.
+- When the game falls behind, the Android app asks the system for a higher minimum processor speed, and only as much as the game needs
+  (`patches/host-z-speed.patch`). On an AYANEO KONKR Pocket FIT this took the slowest menu scene from 27 to 50 fps. Some systems don't allow it, such as the
+  AYN Thor's; there the game runs as before.
 - Its own Android package name, so it installs beside the original.
 
 The second game, in Spanish, is in [bionicle-heroes-gc-recomp-es](https://github.com/kalasyan/bionicle-heroes-gc-recomp-es).
@@ -51,12 +54,12 @@ You need Android 11 or newer on a 64-bit ARM device with Vulkan 1.1, and your ow
 
 ## Status
 
-**Playable on Android** (version 0.1.2, tried on an AYN Thor and an AYANEO KONKR Pocket FIT).
+**Playable on Android** (version 0.1.3, tried on an AYN Thor and an AYANEO KONKR Pocket FIT).
 
 | | |
 | :--- | :--- |
 | Language | Menus and subtitles checked in Spanish; the disc's other languages are untested |
-| Speed | 50 fps, the European game's own speed, on the Thor. On the Pocket FIT it drops to 40-45 at times, and to about 30-36 in a menu scene and at the start of the first level |
+| Speed | 50 fps, the European game's own speed, on both. It can dip for a moment when a heavy scene starts, such as the view from above before the title |
 | Sound, movies, saving and loading | Work |
 | Whole game | Not played to the end yet; the detailed checks cover the first level |
 | Linux and Windows | Untested |

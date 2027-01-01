@@ -12,7 +12,7 @@ Modified from https://github.com/thebabyhippo303/Bionicle-GC-Recomp at commit `3
 
 | Part | Source | Revision |
 | :--- | :--- | :--- |
-| Host | https://github.com/thebabyhippo303/Kami-No-Shinden | `5edcd97a8040bb4d02544514998df20b15785244`, with `patches/host-pal.patch`, `patches/host-z-held-disc.patch` and `patches/host-z-player-order.patch` |
+| Host | https://github.com/thebabyhippo303/Kami-No-Shinden | `5edcd97a8040bb4d02544514998df20b15785244`, with `patches/host-pal.patch`, `patches/host-z-held-disc.patch`, `patches/host-z-player-order.patch` and `patches/host-z-speed.patch` |
 | Renderer | https://github.com/thebabyhippo303/eye-of-providence | `v0.1.21`; in the Android app its library opens Vulkan through ours, see below |
 | Lifter | https://github.com/thebabyhippo303/Nimbus-Lifter | `3afce85e80091062fe991789825548c9d95c1408` |
 | Shader list (Android) | https://github.com/thebabyhippo303/Bionicle-GC-Recomp, taken from the `v0.1.1` Android release | `1be64c22a2717ab099360464bc7389ed6f5e894371d48617304cd255e1026cb2` (file SHA-256) |
